@@ -1,0 +1,83 @@
+WITH table_count AS (  
+  SELECT COUNT(*) AS total_bookings_overall FROM booking
+)
+SELECT
+  a.artist_id,
+  a.artist_name,
+  v.stadium,
+  v.area,
+  p.timing,
+  EXTRACT(MONTH FROM p.timing) AS performance_month,
+  EXTRACT(YEAR  FROM p.timing) AS performance_year,
+  tc.total_bookings_overall
+FROM performance p
+JOIN artist a ON a.artist_id = p.artist_id
+JOIN venue  v ON v.ven_id    = p.ven_id
+CROSS JOIN table_count tc
+WHERE a.artist_id IN (602, 604, 609)
+ORDER BY p.timing;
+
+
+-----------------------------------------------------------------------------------------------
+
+WITH table_count AS (
+  SELECT COUNT(*) AS total_bookings_overall FROM booking
+)
+SELECT
+  a.artist_name,
+  v.stadium,
+  v.area,
+  EXTRACT(MONTH FROM p.timing) AS performance_month,
+  EXTRACT(YEAR  FROM p.timing) AS performance_year,
+ (p.timing AT TIME ZONE 'Asia/Kolkata')::time AS performance_time_list,
+ tc.total_bookings_overall
+FROM performance p
+JOIN artist a ON a.artist_id = p.artist_id
+JOIN venue  v ON v.ven_id    = p.ven_id
+CROSS JOIN table_count tc;
+
+-------------------------------------------------------------------------------------------------
+SELECT 
+    v.stadium,
+    a.artist_name,              
+    TO_CHAR(p.timing, 'MM-YYYY') AS month_year,
+    COUNT(DISTINCT p.perform_id) AS total_shows,
+    COUNT(DISTINCT s.seat_id) * COUNT(DISTINCT p.perform_id) AS total_seats,
+    COUNT(b.booking_id) AS total_booked_seats,
+    (COUNT(DISTINCT s.seat_id) * COUNT(DISTINCT p.perform_id)) - COUNT(b.booking_id) AS total_available_seats,
+    ROUND(100.0 * COUNT(b.booking_id)
+      / NULLIF(COUNT(DISTINCT s.seat_id) * COUNT(DISTINCT p.perform_id), 0),2 ) AS booking_percentage
+FROM performance p
+JOIN artist a ON p.artist_id = a.artist_id
+JOIN venue  v ON p.ven_id   = v.ven_id
+JOIN seats  s ON 1=1
+LEFT JOIN booking b 
+  ON b.perform_id = p.perform_id 
+ AND b.seat_id    = s.seat_id
+GROUP BY v.stadium, a.artist_name, month_year
+ORDER BY v.stadium ASC;
+
+---------------------------------------------------------------------------------------------------------
+
+SELECT 
+     c.name, 
+	c.customer_id,
+    a.artist_id,
+    a.artist_name,
+	 v.stadium,
+    TO_CHAR(p.timing, 'MM-YYYY') AS month_year,
+    COUNT(DISTINCT p.perform_id) AS total_shows,
+    (SELECT COUNT(*) FROM seats) * COUNT(DISTINCT p.perform_id) AS total_seats,
+    COUNT(bs.seat_id) AS total_booked_seats,
+    ((SELECT COUNT(*) FROM seats) * COUNT(DISTINCT p.perform_id)) - COUNT(bs.seat_id) AS total_available_seats,
+    ROUND(100.0 * COUNT(bs.seat_id) / NULLIF((SELECT COUNT(*) FROM seats) * COUNT(DISTINCT p.perform_id),0), 2)
+	AS booking_percentage
+FROM performance p
+JOIN artist a ON p.artist_id = a.artist_id
+JOIN venue v  ON p.ven_id = v.ven_id
+LEFT JOIN booking b ON b.perform_id = p.perform_id
+LEFT JOIN booking_seats bs ON bs.booking_id = b.booking_id
+LEFT JOIN customer c  ON b.customer_id = c.customer_id
+GROUP BY c.name,c.customer_id,v.stadium, a.artist_id, a.artist_name, month_year
+ORDER BY a.artist_id, month_year;
+
